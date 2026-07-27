@@ -1,101 +1,64 @@
-# Squoosh CLI & MCP Server
+# Squoosh CLI & MCP
 
-This repository contains a fully working fork of the popular Squoosh image optimizer, featuring a resurrected and hardened **CLI** as well as a brand new **MCP (Model Context Protocol)** server. You can use it directly from your terminal, or plug it into AI tools like Claude Code to let AI optimize your images automatically.
+A working fork of [Squoosh](https://github.com/GoogleChromeLabs/squoosh) with its CLI revived, plus an MCP server so AI coding agents can compress images for you.
 
----
+Codecs: MozJPEG, OxiPNG, WebP, AVIF, JXL, WebP2.
 
-## 📦 Global Installation (Easiest Method)
-
-You can easily install both the CLI and MCP Server globally on your machine directly from GitHub:
+## Install
 
 ```bash
 npm install -g PIMPfiction/squoosh-cli-mcp-2026
 ```
 
-This will automatically add `squoosh-cli` and `squoosh-mcp` as global commands on your system.
+Gives you two commands: `squoosh-cli` and `squoosh-mcp`. Needs Node 20.6+.
 
----
+## Add to your AI agent
 
-## 🤖 1. Squoosh MCP Server
-
-The built-in MCP server allows AI assistants (like Claude) to automatically compress and optimize images during your workflow. When asked to "optimize my images", the AI connects to this server and executes Squoosh natively.
-
-### Installing for Claude Code (CLI)
-
-Once you have globally installed the package, just run this to connect it to Claude Code:
+**Claude Code**
 
 ```bash
-claude mcp add squoosh-mcp squoosh-mcp
+claude mcp add squoosh-mcp -s user -- squoosh-mcp
 ```
 
-Open `claude` in any project and type:
+**Codex**
 
-> _"Compress the `src/assets/hero.jpg` file using squoosh."_
+```bash
+codex mcp add squoosh-mcp -- squoosh-mcp
+```
 
-The AI will automatically run the optimization and update the file references in your local HTML/JS.
-
-### Installing for Claude Desktop System
-
-To use Squoosh MCP in the official Claude Desktop app, edit your MCP configuration file:
-
-- **Mac:** `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
-
-Add the following to your `mcpServers` object:
+**Claude Desktop** — add to `~/Library/Application Support/Claude/claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`), then restart the app:
 
 ```json
 {
   "mcpServers": {
     "squoosh-mcp": {
-      "command": "squoosh-mcp",
-      "args": []
+      "command": "squoosh-mcp"
     }
   }
 }
 ```
 
-_(After saving, restart Claude Desktop)._
+Then just ask: _"compress the images in public/images with squoosh"_. The tool always uses `--mozjpeg` and writes `.jpg`; pass `updateReferencesIn` and it will also rewrite the old filenames in your HTML/JS/CSS.
 
----
-
-## 🚀 2. Squoosh CLI (Command Line Interface)
-
-The CLI tool allows you to compress, resize, and optimize your images in bulk using modern codecs (MozJPEG, OxiPNG, WebP, AVIF, JXL).
-
-Since you installed it globally, you can run it from anywhere.
-
-View help:
+## CLI
 
 ```bash
+squoosh-cli photo.png --mozjpeg auto -d ./optimized
+squoosh-cli *.jpg --resize '{"width":1200}' --webp auto -d ./optimized
 squoosh-cli --help
 ```
 
-### Example Compression (MozJPEG):
-
-Compress an image named `test.jpg` into the `cli/` directory with automatic MozJPEG optimization, appending `_output` to the filename:
+## Development
 
 ```bash
-squoosh-cli test.jpg --mozjpeg auto -s _output -d cli/
+git clone https://github.com/PIMPfiction/squoosh-cli-mcp-2026.git
+cd squoosh-cli-mcp-2026
+npm install && npm install --prefix cli
+
+node cli/src/prod.js --help
+node squoosh-mcp.mjs
 ```
 
-_(Note: WebAssembly warnings may temporarily appear in the terminal during fallback. This is normal and the compression will succeed)._
+### A note on the wasm loader
 
----
-
-## 👨‍💻 Note for Developers (Manual Cloning)
-
-If you want to view, edit, or commit to the source code:
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/PIMPfiction/squoosh-cli-mcp-2026.git
-   cd squoosh-cli-mcp-2026
-   npm install
-   ```
-
-2. Run directly from the source:
-   ```bash
-   node cli/src/prod.js --help
-   node squoosh-mcp.mjs
-   ```
+`@frostoven/libsquoosh` loads its `.wasm` files with `fetch(<filesystem path>)`, which browsers accept but Node rejects (`ERR_INVALID_URL`). `cli/src/fetch-file-shim.mjs` patches the global `fetch` to serve local paths. Because libsquoosh decodes in worker threads — and workers only inherit `--import` flags that were on the real command line at startup — the CLI re-executes itself once with `--import` so the workers get the shim too. Don't remove that without checking the worker path still works.

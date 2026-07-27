@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 
+// Patches the global fetch that the codecs use to load their .wasm files.
+import { ensureWorkersInheritShim } from './fetch-file-shim.mjs';
+
 import { program } from 'commander/esm.mjs';
 import JSON5 from 'json5';
 import path from 'path';
@@ -11,8 +14,17 @@ import kleur from 'kleur';
 import EventEmitter from 'events';
 import { fileURLToPath } from 'url';
 
-import { ImagePool, preprocessors, encoders } from '@frostoven/libsquoosh';
-// import { ImagePool, preprocessors, encoders } from '../../libsquoosh/build/index.js';
+// Re-executes this process with `--import` when needed, so that the worker
+// threads libsquoosh spawns start with the fetch shim installed.
+ensureWorkersInheritShim();
+
+// Loaded dynamically on purpose. libsquoosh is CommonJS, and Node evaluates a
+// CommonJS dependency while linking the ESM graph - i.e. before any module body
+// here runs. A static import would therefore start the codecs (and their broken
+// fetch calls) before fetch-file-shim.mjs ever got a chance to install itself.
+const { ImagePool, preprocessors, encoders } = await import(
+  '@frostoven/libsquoosh'
+);
 
 let cliVersion;
 let libVersion;

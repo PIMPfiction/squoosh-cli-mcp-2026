@@ -33,11 +33,14 @@ server.tool(
 
       const results = [];
       const renameMap = new Map();
+      let anyFailed = false;
 
       for (const inputFile of inputFiles) {
+        let inputStat;
         try {
-          await fs.stat(inputFile);
+          inputStat = await fs.stat(inputFile);
         } catch {
+          anyFailed = true;
           results.push(`Dosya bulunamadı: ${inputFile}`);
           continue;
         }
@@ -45,15 +48,50 @@ server.tool(
         const oldName = path.basename(inputFile);
         const nameWithoutExt = path.parse(inputFile).name;
         const newName = `${nameWithoutExt}.jpg`;
+        const outputFile = path.join(outputDir, newName);
+        const inPlace = path.resolve(outputFile) === path.resolve(inputFile);
         renameMap.set(oldName, newName);
 
         const command = `node "${squooshCliPath}" --mozjpeg auto -d "${outputDir}" "${inputFile}"`;
+        let stdout = "";
+        let stderr = "";
         try {
-          const { stdout } = await execAsync(command);
-          results.push(`Başarıyla sıkıştırıldı: ${inputFile} -> ${path.join(outputDir, newName)}\n${stdout}`);
+          ({ stdout, stderr } = await execAsync(command));
         } catch (error) {
+          anyFailed = true;
           results.push(`Sıkıştırma başarısız oldu: ${inputFile}\nHata: ${error.message}\n${error.stderr || ""}`);
+          continue;
         }
+
+        // The CLI can exit 0 without producing anything (e.g. a missing codec
+        // dependency), so never trust the exit code alone - verify the file.
+        let outputStat;
+        try {
+          outputStat = await fs.stat(outputFile);
+        } catch {
+          anyFailed = true;
+          results.push(
+            `Sıkıştırma başarısız oldu: ${inputFile}\n` +
+              `Çıktı dosyası oluşmadı: ${outputFile}\n${stdout}${stderr}`
+          );
+          continue;
+        }
+
+        if (outputStat.size === 0) {
+          anyFailed = true;
+          results.push(`Sıkıştırma başarısız oldu: ${inputFile}\nÇıktı dosyası boş: ${outputFile}\n${stdout}${stderr}`);
+          continue;
+        }
+
+        const before = inputStat.size;
+        const after = outputStat.size;
+        const percent = ((after / before) * 100).toFixed(1);
+        const kb = (bytes) => `${(bytes / 1024).toFixed(1)}KB`;
+        results.push(
+          `Başarıyla sıkıştırıldı: ${inputFile} -> ${outputFile}\n` +
+            `  ${kb(before)} -> ${kb(after)} (%${percent})` +
+            (inPlace ? "\n  UYARI: çıktı girdinin üzerine yazıldı (outputDir girdi klasörüyle aynı)." : "")
+        );
       }
 
       if (updateReferencesIn && updateReferencesIn.length > 0) {
@@ -88,7 +126,8 @@ server.tool(
       }
 
       return {
-        content: [{ type: "text", text: results.join("\n") }]
+        content: [{ type: "text", text: results.join("\n") }],
+        ...(anyFailed ? { isError: true } : {})
       };
     } catch (error) {
       return {

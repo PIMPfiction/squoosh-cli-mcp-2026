@@ -54,7 +54,12 @@
     "*.rs": "rustfmt"
   },
   "dependencies": {
+    "@frostoven/libsquoosh": "^0.4.8",
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "commander": "7.2.0",
+    "json5": "2.2.0",
+    "kleur": "4.1.4",
+    "ora": "5.4.0",
     "zod": "^4.3.6"
   },
   "bin": {
